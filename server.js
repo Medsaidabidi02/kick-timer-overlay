@@ -14,7 +14,17 @@ app.use(express.static(path.join(__dirname, 'public')));
 
 // Persistent Time storage
 const timeFile = path.join(__dirname, 'time.json');
-let secondsLeft = 300; // Default 5 minutes
+let secondsLeft = 1800; // Default 30 minutes
+
+// Reset endpoint
+app.get('/reset', (req, res) => {
+    // Allows optional ?time=seconds parameter, otherwise defaults to 30 mins (1800)
+    const newTime = parseInt(req.query.time) || 1800;
+    secondsLeft = newTime;
+    io.emit('timeUpdate', secondsLeft);
+    saveTime();
+    res.send(`Timer successfully reset to ${newTime} seconds! You can close this page.`);
+});
 
 // Load saved time if it exists
 if (fs.existsSync(timeFile)) {
