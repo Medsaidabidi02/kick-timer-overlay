@@ -80,14 +80,22 @@ const pusher = new Pusher(pusherKey, {
 
 const channel = pusher.subscribe(`chatrooms.${chatroomID}.v2`);
 
+// Anti-spam configuration
+let isAntiSpamEnabled = true;
 let lastMessageContent = "";
+
+// Toggle endpoint
+app.get('/toggle', (req, res) => {
+    isAntiSpamEnabled = !isAntiSpamEnabled;
+    res.send(`Anti-spam filter is now ${isAntiSpamEnabled ? 'ON' : 'OFF'}. You can close this page.`);
+});
 
 channel.bind('App\\Events\\ChatMessageEvent', (data) => {
     try {
         const messageData = typeof data === 'string' ? JSON.parse(data) : data;
         const currentContent = messageData?.content?.trim();
 
-        if (currentContent) {
+        if (currentContent && isAntiSpamEnabled) {
             // Check if this message is identical to the very last message sent in chat
             if (currentContent.toLowerCase() === lastMessageContent.toLowerCase()) {
                 // It's a consecutive duplicate, ignore it
