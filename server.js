@@ -70,25 +70,22 @@ const pusher = new Pusher(pusherKey, {
 
 const channel = pusher.subscribe(`chatrooms.${chatroomID}.v2`);
 
-const userCooldowns = new Map();
-const COOLDOWN_SECONDS = 30; // 1 message every 30 seconds per user
+let lastMessageContent = "";
 
 channel.bind('App\\Events\\ChatMessageEvent', (data) => {
     try {
         const messageData = typeof data === 'string' ? JSON.parse(data) : data;
-        const senderId = messageData?.sender?.id || messageData?.sender?.username;
+        const currentContent = messageData?.content?.trim();
 
-        if (senderId) {
-            const now = Date.now();
-            const lastMessageTime = userCooldowns.get(senderId) || 0;
-
-            // If user sent a message within the cooldown period, ignore it
-            if (now - lastMessageTime < (COOLDOWN_SECONDS * 1000)) {
+        if (currentContent) {
+            // Check if this message is identical to the very last message sent in chat
+            if (currentContent.toLowerCase() === lastMessageContent.toLowerCase()) {
+                // It's a consecutive duplicate, ignore it
                 return;
             }
 
-            // Update user's last message time
-            userCooldowns.set(senderId, now);
+            // Update the last message content to the new one
+            lastMessageContent = currentContent;
         }
     } catch (e) {
         console.error("Error parsing message for spam check:", e);
