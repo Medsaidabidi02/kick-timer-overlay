@@ -1,0 +1,84 @@
+const express = require('express');
+const http = require('http');
+const { Server } = require('socket.io');
+const Pusher = require('pusher-js');
+const fs = require('fs');
+const path = require('path');
+
+const app = express();
+const server = http.createServer(app);
+const io = new Server(server, { cors: { origin: '*' } });
+
+// Serve static files (our overlay UI)
+app.use(express.static(path.join(__dirname, 'public')));
+
+// Persistent Time storage
+const timeFile = path.join(__dirname, 'time.json');
+let secondsLeft = 300; // Default 5 minutes
+
+// Load saved time if it exists
+if (fs.existsSync(timeFile)) {
+    try {
+        const data = fs.readFileSync(timeFile);
+        secondsLeft = JSON.parse(data).secondsLeft;
+        console.log(`Loaded saved time: ${secondsLeft} seconds`);
+    } catch (e) {
+        console.error("Error loading time.json", e);
+    }
+}
+
+// Function to save time to disk
+function saveTime() {
+    fs.writeFile(timeFile, JSON.stringify({ secondsLeft }), (err) => {
+        if (err) console.error("Failed to save time", err);
+    });
+}
+
+// Timer Countdown Loop (runs every second)
+setInterval(() => {
+    if (secondsLeft > 0) {
+        secondsLeft--;
+        io.emit('timeUpdate', secondsLeft);
+    }
+}, 1000);
+
+// Save time to disk every 10 seconds to prevent data loss on crash
+setInterval(saveTime, 10000);
+
+// Client connects to the server
+io.on('connection', (socket) => {
+    console.log('Overlay connected');
+    // Send current time immediately
+    socket.emit('timeUpdate', secondsLeft);
+    
+    // Optional: Allow admins to manually add/set time
+    socket.on('addTime', (seconds) => {
+        secondsLeft += seconds;
+        io.emit('timeUpdate', secondsLeft);
+        saveTime();
+    });
+});
+
+// Connect to Kick Chat (Pusher)
+const chatroomID = '28853353'; // vmpzin
+const pusherKey = '32cbd69e4b950bf97679';
+
+const pusher = new Pusher(pusherKey, {
+    cluster: 'us2',
+    forceTLS: true
+});
+
+const channel = pusher.subscribe(`chatrooms.${chatroomID}.v2`);
+
+channel.bind('App\\Events\\ChatMessageEvent', (data) => {
+    // Add 1 second on new chat message
+    secondsLeft += 1;
+    io.emit('timeUpdate', secondsLeft);
+    io.emit('pulse'); // Tell frontend to show the glow pulse
+});
+
+// Start Server
+const PORT = process.env.PORT || 8000;
+server.listen(PORT, () => {
+    console.log(`Timer backend running on port ${PORT}`);
+});
