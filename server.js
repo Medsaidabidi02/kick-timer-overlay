@@ -70,8 +70,31 @@ const pusher = new Pusher(pusherKey, {
 
 const channel = pusher.subscribe(`chatrooms.${chatroomID}.v2`);
 
+const userCooldowns = new Map();
+const COOLDOWN_SECONDS = 30; // 1 message every 30 seconds per user
+
 channel.bind('App\\Events\\ChatMessageEvent', (data) => {
-    // Add 1 second on new chat message
+    try {
+        const messageData = typeof data === 'string' ? JSON.parse(data) : data;
+        const senderId = messageData?.sender?.id || messageData?.sender?.username;
+
+        if (senderId) {
+            const now = Date.now();
+            const lastMessageTime = userCooldowns.get(senderId) || 0;
+
+            // If user sent a message within the cooldown period, ignore it
+            if (now - lastMessageTime < (COOLDOWN_SECONDS * 1000)) {
+                return;
+            }
+
+            // Update user's last message time
+            userCooldowns.set(senderId, now);
+        }
+    } catch (e) {
+        console.error("Error parsing message for spam check:", e);
+    }
+
+    // Add 1 second on valid new chat message
     secondsLeft += 1;
     io.emit('timeUpdate', secondsLeft);
     io.emit('pulse'); // Tell frontend to show the glow pulse
